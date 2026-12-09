@@ -1,4 +1,6 @@
 # 운영 서버 상태 확인(#187). 15분마다 /healthz를 부르고, 세 번 연속 실패하면 이슈를 열어 팀에 알린다.
+# 알림은 장애가 시작될 때 한 번만 한다: 이슈를 열고 그 실행만 실패로 끝낸다. 이슈가 이미 열려 있으면 댓글을 달지 않고
+# 성공으로 끝내, 장애가 이어지는 동안 실행마다 실패 메일·이슈 알림이 쌓이지 않게 한다.
 # 회복되면 열린 이슈에 회복 댓글을 달고 닫는다. 예약 실행은 GitHub 부하에 따라 몇 분 늦을 수 있다.
 # 확인할 주소는 저장소 변수 UPTIME_URL로 바꿀 수 있다(Settings → Secrets and variables → Actions → Variables).
 name: uptime
@@ -46,10 +48,10 @@ jobs:
           open=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
           body="$URL 이 세 번 연속 200이 아니었습니다(마지막 응답 ${{ steps.check.outputs.code }}). $(date -u '+%F %T') UTC. 실행: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           if [ -n "$open" ]; then
-            gh issue comment "$open" --body "$body"
-          else
-            gh issue create --title "$TITLE" --body "$body"
+            echo "::warning::아직 응답 없음(마지막 응답 ${{ steps.check.outputs.code }}). 이슈 #$open 이 열려 있어 다시 알리지 않는다."
+            exit 0
           fi
+          gh issue create --title "$TITLE" --body "$body"
           exit 1
 
       - name: Close the issue when back up
